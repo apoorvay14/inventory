@@ -5,18 +5,26 @@ import { Counter } from 'k6/metrics';
 const baseUrl = (__ENV.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const adminKey = __ENV.ADMIN_API_KEY;
 const initialStock = Number(__ENV.INITIAL_STOCK || 50);
-const iterations = Number(__ENV.ITERATIONS || 500);
 const vus = Number(__ENV.VUS || 500);
+const iterationsPerVu = Number(__ENV.ITERATIONS_PER_VU || 1);
+const totalAttempts = vus * iterationsPerVu;
 const created = new Counter('reservation_created');
 const rejected = new Counter('reservation_rejected_insufficient_stock');
 const unexpected = new Counter('reservation_unexpected_response');
 
+http.setResponseCallback(http.expectedStatuses(201, 409));
+
 export const options = {
-  vus,
-  iterations,
-  maxDuration: '2m',
+  scenarios: {
+    rush: {
+      executor: 'per-vu-iterations',
+      vus,
+      iterations: iterationsPerVu,
+      maxDuration: '2m',
+    },
+  },
   thresholds: {
-    reservation_created: [`count==${Math.min(initialStock, iterations)}`],
+    reservation_created: [`count==${Math.min(initialStock, totalAttempts)}`],
     reservation_unexpected_response: ['count==0'],
   },
 };
