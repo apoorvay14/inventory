@@ -108,8 +108,10 @@ k6 run --summary-export=rush-results.json loadtest/rush.js
 
 The default test creates a product with 50 units and sends 500 one-unit reservation attempts. Configure `BASE_URL`, `ADMIN_API_KEY`, `INITIAL_STOCK`, `VUS`, and `ITERATIONS` as environment variables to adjust the run. Collect results from the target environment before reporting throughput or latency figures.
 
-## CI and deployment
+## CI/CD pipeline — implemented in this repository
 
-The [Jenkinsfile](./Jenkinsfile) runs install, lint, integration tests, image build, and image push; it deploys `main` after credentials and host settings are configured. The [production Compose file](./docker-compose.prod.yml) and [deployment script](./scripts/deploy.sh) provide a health check and previous-image rollback.
+The Jenkins pipeline-as-code is included in the [Jenkinsfile](./Jenkinsfile). It defines dependency installation, linting, integration tests against an isolated PostgreSQL database, Docker image build and push, and a `main`-branch deployment stage. The [production Compose file](./docker-compose.prod.yml) and [deployment script](./scripts/deploy.sh) implement health checks and previous-image rollback.
 
-These deployment files require a configured Jenkins agent, Docker Hub and SSH credentials, an EC2 host, a production `.env` file, and a managed PostgreSQL database. The production API binds to localhost; place it behind a TLS reverse proxy and configure the host firewall. Database migrations must be backward compatible with the previous image for image rollback to be safe.
+To run it, configure a Jenkins agent, Docker Hub and SSH credentials, the Docker image and EC2 host settings, a production `.env` file, and a managed PostgreSQL database. The pipeline and deployment automation are implemented in the repository; a Jenkins run and live cloud deployment have not been verified. This distinction keeps the implementation claim accurate without presenting an unrun deployment as completed.
+
+The production API binds to localhost and should sit behind a TLS reverse proxy with suitable firewall rules. Database migrations must be backward compatible with the previous image for image rollback to be safe.
