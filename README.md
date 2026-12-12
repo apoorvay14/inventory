@@ -69,7 +69,7 @@ Check the service from another terminal:
 Invoke-RestMethod http://localhost:3000/health
 ```
 
-The development database is published on port `5433`. The credentials in `.env.example` are for local development only.
+The development database is published on port `5433`. `.env.example` contains local development settings; `.env` is ignored by Git. Never commit production credentials.
 
 ## Run with Docker
 
@@ -112,6 +112,6 @@ The default test creates a product with 50 units and sends 500 one-unit reservat
 
 The Jenkins pipeline-as-code is included in the [Jenkinsfile](./Jenkinsfile). It defines dependency installation, linting, integration tests against an isolated PostgreSQL database, Docker image build and push, and a `main`-branch deployment stage. The [production Compose file](./docker-compose.prod.yml) and [deployment script](./scripts/deploy.sh) implement health checks and previous-image rollback.
 
-The application has been deployed to AWS EC2 through a webhook-triggered Jenkins workflow that publishes the Docker image to Docker Hub. To reproduce the setup in a new environment, configure a Jenkins agent, Docker Hub and SSH credentials, the Docker image and EC2 host settings, a production `.env` file, and a managed PostgreSQL database. The checked-in Jenkinsfile retains placeholder image and host values that must be set for that environment.
+The application has been deployed to AWS EC2 through a webhook-triggered Jenkins workflow that publishes the Docker image to Docker Hub. To reproduce the setup in a new environment, configure a Jenkins agent, provide `IMAGE` and `DEPLOY_HOST` as Jenkins environment variables, and add the Docker Hub and SSH credentials. Create the production `.env` on the EC2 host with the database URL and admin key; do not commit it. Use a managed PostgreSQL database.
 
 The production API binds to localhost and should sit behind a TLS reverse proxy with suitable firewall rules. Database migrations must be backward compatible with the previous image for image rollback to be safe. Add a public health-check URL or sanitized Jenkins build reference if you want recruiters to independently verify the deployment.

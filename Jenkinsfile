@@ -1,9 +1,7 @@
 pipeline {
   agent any
   environment {
-    IMAGE = 'YOUR_DOCKERHUB_USER/inventory-api'
     DATABASE_URL = 'postgres://app:app@localhost:5434/inventory'
-    DEPLOY_HOST = 'YOUR_EC2_HOSTNAME'
     DEPLOY_USER = 'ec2-user'
   }
   stages {
@@ -39,6 +37,7 @@ pipeline {
     }
     stage('Build image') {
       steps {
+        sh 'test -n "$IMAGE"'
         sh 'docker build --pull -t "$IMAGE:$IMAGE_TAG" .'
       }
     }
@@ -68,6 +67,7 @@ pipeline {
         branch 'main'
       }
       steps {
+        sh 'test -n "$DEPLOY_HOST"'
         sshagent(credentials: ['ec2-ssh']) {
           sh '''
             ssh "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p "$HOME/inventory-api/scripts"'
