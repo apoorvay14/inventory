@@ -1,0 +1,115 @@
+# Oversell-Proof Inventory and Order Reservation API
+
+A Node.js, Express, and PostgreSQL API for inventory and temporary order reservations. Reservations use atomic stock updates and database transactions to prevent overselling during concurrent requests. Idempotency keys make client retries safe, and expiring holds release abandoned stock.
+
+## Features
+
+- Atomic stock reservations backed by PostgreSQL conditional updates.
+- Idempotent reservation creation and conflict detection.
+- Reservation confirmation, cancellation, lookup, and expiry.
+- Scheduled cleanup of expired holds using `FOR UPDATE SKIP LOCKED`.
+- Product listing, administration, restocking, request validation, and structured errors.
+- Concurrency and inventory-invariant integration tests.
+- Docker image, Jenkins pipeline, production Compose configuration, and deployment rollback script.
+
+## Inventory model
+
+Available quantity is `on_hand - reserved`. A successful hold increments `reserved` in the same transaction that inserts the reservation. Confirmation decrements both `on_hand` and `reserved` while creating the order; cancellation and expiry release `reserved`.
+
+Database constraints prevent negative stock and ensure `reserved <= on_hand`. Integration tests additionally verify that reserved quantities match active holds and that confirmed reservations have corresponding orders. See [docs/architecture.md](./docs/architecture.md) and [docs/concurrency-lab.md](./docs/concurrency-lab.md) for transaction flow and PostgreSQL concurrency behavior.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/health` | API and database health |
+| `GET` | `/products` | List products and available quantities |
+| `GET` | `/products/:id` | Get a product and available quantity |
+| `POST` | `/admin/products` | Create a product and initial stock |
+| `POST` | `/admin/products/:id/restock` | Add stock |
+| `POST` | `/reservations` | Create a temporary hold; accepts `Idempotency-Key` |
+| `GET` | `/reservations/:id` | Get a reservation |
+| `POST` | `/reservations/:id/confirm` | Confirm a hold and create an order |
+| `POST` | `/reservations/:id/cancel` | Cancel a hold and release stock |
+| `GET` | `/orders/:id` | Get an order |
+
+Admin routes require the `X-Admin-Key` header. Errors use this shape:
+
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_STOCK",
+    "message": "Not enough stock available"
+  }
+}
+```
+
+The deliberately unsafe `POST /naive/reservations` demonstration is disabled by default. Enable it only in a local test environment with `ENABLE_NAIVE_DEMO=true`; never expose it in production.
+
+## Requirements
+
+- Node.js 22.9 or newer
+- Docker with Docker Compose
+
+## Run locally
+
+From the project directory:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d db
+npm ci
+npm run migrate
+npm start
+```
+
+Check the service from another terminal:
+
+```powershell
+Invoke-RestMethod http://localhost:3000/health
+```
+
+The development database is published on port `5433`. The credentials in `.env.example` are for local development only.
+
+## Run with Docker
+
+```powershell
+docker compose up -d db
+docker compose build api
+docker compose run --rm api node src/migrate.js
+docker compose up -d api
+Invoke-RestMethod http://localhost:3000/health
+```
+
+The API image runs as the non-root `node` user and omits development dependencies.
+
+## Tests
+
+Run the integration suite against its isolated database:
+
+```powershell
+docker compose -p inventory-api-test -f docker-compose.test.yml up -d --wait db
+$env:DATABASE_URL = "postgres://app:app@localhost:5434/inventory"
+npm run migrate
+npm test
+docker compose -p inventory-api-test -f docker-compose.test.yml down
+Remove-Item Env:DATABASE_URL
+```
+
+The suite covers concurrent reservations, idempotency, confirmation and cancellation races, restocking, expiry, and database invariants. The verified run passed 27 tests across 6 suites. Run `npm run lint` for static checks.
+
+## Load testing
+
+Install k6 and run against a dedicated test API and database:
+
+```sh
+k6 run --summary-export=rush-results.json loadtest/rush.js
+```
+
+The default test creates a product with 50 units and sends 500 one-unit reservation attempts. Configure `BASE_URL`, `ADMIN_API_KEY`, `INITIAL_STOCK`, `VUS`, and `ITERATIONS` as environment variables to adjust the run. Collect results from the target environment before reporting throughput or latency figures.
+
+## CI and deployment
+
+The [Jenkinsfile](./Jenkinsfile) runs install, lint, integration tests, image build, and image push; it deploys `main` after credentials and host settings are configured. The [production Compose file](./docker-compose.prod.yml) and [deployment script](./scripts/deploy.sh) provide a health check and previous-image rollback.
+
+These deployment files require a configured Jenkins agent, Docker Hub and SSH credentials, an EC2 host, a production `.env` file, and a managed PostgreSQL database. The production API binds to localhost; place it behind a TLS reverse proxy and configure the host firewall. Database migrations must be backward compatible with the previous image for image rollback to be safe.

@@ -1,0 +1,20 @@
+services:
+  api:
+    image: "${IMAGE:?Set IMAGE}:${TAG:?Set TAG}"
+    environment:
+      PORT: ${PORT:-3000}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the deployment environment}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in the deployment environment}
+      HOLD_SECONDS: ${HOLD_SECONDS:-600}
+      SWEEP_INTERVAL_MS: ${SWEEP_INTERVAL_MS:-30000}
+      PG_POOL_MAX: ${PG_POOL_MAX:-20}
+      ENABLE_NAIVE_DEMO: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
